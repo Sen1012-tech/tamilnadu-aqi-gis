@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tamil Nadu Air Quality Portal — 38-District Web-GIS</title>
+  <meta
+    name="description"
+    content="Interactive zero-backend Web-GIS portal monitoring live and historical (Aug 2022–present) air quality across all 38 districts of Tamil Nadu using India CPCB AQI, OpenFreeMap, and Open-Meteo CAMS data."
+  />
+
+  <!-- Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Leaflet 1.9.4 -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <!-- MapLibre GL 4.7.1 (Open-Source Vector Basemap Renderer) -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+  />
+
+  <!-- Portal Styles -->
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell" id="app-shell">
+    <!-- Minimalist High-Contrast Dark GIS Sidebar -->
+    <aside class="sidebar" id="sidebar" aria-label="Air Quality Controls and District Inspector">
+      <header class="sidebar-header">
+        <div class="brand-row">
+          <div class="brand-title-wrap">
+            <div class="brand-eyebrow">
+              <span class="pulse-dot" id="live-indicator-dot"></span>
+              <span id="header-mode-badge">TAMIL NADU • 38 DISTRICTS</span>
+            </div>
+            <h1>TN Air Quality GIS</h1>
+          </div>
+          <button
+            type="button"
+            class="icon-btn mobile-only"
+            id="btn-toggle-map"
+            aria-label="Toggle map view"
+            title="Expand Map"
+          >
+            Map
+          </button>
+        </div>
+        <p class="brand-subtitle">
+          Zero-backend CPCB IND-AQI &amp; Open-Meteo CAMS portal
+        </p>
+      </header>
+
+      <div class="sidebar-scroll">
+        <!-- Section 1: Temporal Mode & Date Switcher -->
+        <section class="panel-card" aria-labelledby="temporal-heading">
+          <div class="panel-header">
+            <h2 id="temporal-heading">Observation Window</h2>
+            <button
+              type="button"
+              class="btn-ghost btn-xs"
+              id="btn-refresh-now"
+              title="Refresh live data now"
+            >
+              &#8635; Refresh
+            </button>
+          </div>
+
+          <div class="mode-toggle" role="tablist" aria-label="Viewing Mode">
+            <button
+              type="button"
+              class="mode-btn active"
+              id="btn-mode-live"
+              data-mode="live"
+              role="tab"
+              aria-selected="true"
+            >
+              <span class="dot-live"></span> Live Snapshot
+            </button>
+            <button
+              type="button"
+              class="mode-btn"
+              id="btn-mode-historical"
+              data-mode="historical"
+              role="tab"
+              aria-selected="false"
+            >
+              Historical Date
+            </button>
+          </div>
+
+          <div class="date-controls" id="date-controls">
+            <label for="date-picker" class="sr-only">Select historical date</label>
+            <input
+              type="date"
+              id="date-picker"
+              class="date-input"
+              min="2022-08-01"
+              aria-label="Viewing date from August 2022 to today"
+            />
+            <button
+              type="button"
+              class="btn-secondary btn-sm"
+              id="btn-apply-date"
+              title="Load selected date"
+            >
+              Load Date
+            </button>
+          </div>
+
+          <div class="telemetry-grid">
+            <div class="telemetry-item">
+              <span class="telemetry-label">Updated (IST)</span>
+              <span class="telemetry-value mono" id="last-updated-ist">Loading...</span>
+            </div>
+            <div class="telemetry-item">
+              <span class="telemetry-label" id="countdown-label">15m Clock Sync</span>
+              <span class="telemetry-value mono" id="refresh-countdown">--:--</span>
+            </div>
+          </div>
+
+          <div class="status-banner hidden" id="status-banner" role="status" aria-live="polite"></div>
+        </section>
+
+        <!-- Section 2: Choropleth Metric Switcher -->
+        <section class="panel-card" aria-labelledby="metric-heading">
+          <div class="panel-header">
+            <h2 id="metric-heading">Choropleth Metric</h2>
+            <span class="unit-pill mono" id="active-metric-unit">IND-AQI (0–500)</span>
+          </div>
+
+          <div class="metric-grid" id="metric-switcher" role="group" aria-label="Select map metric">
+            <button type="button" class="metric-btn active" data-metric="india_aqi">
+              <span class="metric-name">India AQI</span>
+              <span class="metric-sub">CPCB</span>
+            </button>
+            <button type="button" class="metric-btn" data-metric="us_aqi">
+              <span class="metric-name">US AQI</span>
+              <span class="metric-sub">EPA</span>
+            </button>
+            <button type="button" class="metric-btn" data-metric="pm2_5">
+              <span class="metric-name">PM2.5</span>
+              <span class="metric-sub">&mu;g/m&sup3;</span>
+            </button>
+            <button type="button" class="metric-btn" data-metric="pm10">
+              <span class="metric-name">PM10</span>
+              <span class="metric-sub">&mu;g/m&sup3;</span>
+            </button>
+            <button type="button" class="metric-btn" data-metric="nitrogen_dioxide">
+              <span class="metric-name">NO&#8322;</span>
+              <span class="metric-sub">&mu;g/m&sup3;</span>
+            </button>
+            <button type="button" class="metric-btn" data-metric="ozone">
+              <span class="metric-name">O&#8323;</span>
+              <span class="metric-sub">&mu;g/m&sup3;</span>
+            </button>
+          </div>
+
+          <!-- State KPI Strip -->
+          <div class="kpi-strip" id="state-kpi-strip">
+            <div class="kpi-box">
+              <span class="kpi-label">State Avg (IND-AQI)</span>
+              <span class="kpi-val mono" id="kpi-state-avg">--</span>
+            </div>
+            <button type="button" class="kpi-box kpi-clickable" id="kpi-cleanest-btn" title="Select cleanest district">
+              <span class="kpi-label">Cleanest</span>
+              <span class="kpi-val mono" id="kpi-cleanest">--</span>
+            </button>
+            <button type="button" class="kpi-box kpi-clickable" id="kpi-worst-btn" title="Select highest AQI district">
+              <span class="kpi-label">Highest</span>
+              <span class="kpi-val mono" id="kpi-worst">--</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Section 3: CSV Downloads -->
+        <section class="panel-card" aria-labelledby="export-heading">
+          <div class="panel-header">
+            <h2 id="export-heading">Data Export (CSV)</h2>
+            <span class="muted-meta" id="export-snapshot-tag">Live Snapshot</span>
+          </div>
+          <div class="export-actions">
+            <button type="button" class="btn-primary" id="btn-export-all" disabled>
+              &#8681; Download 38-District CSV
+            </button>
+            <button type="button" class="btn-secondary" id="btn-export-trend" disabled>
+              &#8681; Download Selected District Trend CSV
+            </button>
+          </div>
+        </section>
+
+        <!-- Section 4: District Inspector -->
+        <section class="panel-card inspector-card" aria-labelledby="inspector-heading">
+          <div class="panel-header">
+            <h2 id="inspector-heading">District Inspector</h2>
+            <select
+              id="district-select"
+              class="district-select"
+              aria-label="Quick select district"
+            >
+              <option value="">Select a district...</option>
+            </select>
+          </div>
+
+          <!-- Empty State -->
+          <div class="inspector-empty" id="inspector-empty">
+            <div class="empty-icon" aria-hidden="true">&#9673;</div>
+            <p>
+              Click any Tamil Nadu district polygon on the map—or choose one above—to inspect its
+              CPCB sub-indices, pollutant cards, and launch its 12-month trend overlay on the map.
+            </p>
+          </div>
+
+          <!-- Selected District Content -->
+          <div class="inspector-content hidden" id="inspector-content">
+            <div class="district-hero">
+              <div>
+                <h3 id="selected-dist-name">--</h3>
+                <div class="district-coords mono" id="selected-dist-coords">--</div>
+              </div>
+              <div class="hero-aqi-wrap">
+                <div class="aqi-score-box" id="selected-aqi-box">
+                  <span class="aqi-score mono" id="selected-india-aqi">--</span>
+                  <span class="aqi-score-label">IND-AQI</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="district-badges">
+              <span class="category-badge" id="selected-cpcb-category">--</span>
+              <span class="meta-badge mono" id="selected-dominant-pollutant">Dominant: --</span>
+              <span class="meta-badge mono" id="selected-us-aqi">US AQI: --</span>
+            </div>
+
+            <!-- 6 Pollutant Cards -->
+            <div class="pollutant-grid" id="pollutant-cards">
+              <!-- Populated dynamically by app.js -->
+            </div>
+
+            <div class="inspector-map-hint">
+              <span class="muted-meta" id="inspector-trend-hint">12-Month Trend active on map</span>
+              <button type="button" class="btn-ghost btn-xs hidden" id="btn-reopen-map-trend">
+                Show Trend Chart
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="sidebar-footer">
+        <div class="footer-meta">
+          <span>&copy; 2026 TN AQI GIS</span>
+          <span>•</span>
+          <span>Open-Meteo CAMS • CPCB</span>
+        </div>
+        <button type="button" class="btn-ghost btn-xs" id="btn-open-credits">
+          Sources &amp; Citation
+        </button>
+      </footer>
+    </aside>
+
+    <!-- Full-Height Interactive Leaflet Map -->
+    <main class="map-stage" aria-label="Interactive Tamil Nadu District Map">
+      <div id="map"></div>
+
+      <!-- Top-Left Map Overlay Controls -->
+      <div class="map-top-bar">
+        <div class="map-pill" id="map-status-pill">
+          <span class="status-dot loading" id="map-status-dot"></span>
+          <span id="map-status-text">Loading district boundaries...</span>
+        </div>
+        <button
+          type="button"
+          class="map-action-btn"
+          id="btn-fit-bounds"
+          title="Zoom to fit all 38 districts"
+        >
+          Fit TN
+        </button>
+        <button
+          type="button"
+          class="map-action-btn mobile-only"
+          id="btn-open-panel"
+          title="Show sidebar controls"
+        >
+          Inspector
+        </button>
+      </div>
+
+      <!-- Floating 12-Month Trend Card Directly Inside the Map Interface -->
+      <section
+        class="map-trend-panel hidden"
+        id="map-trend-panel"
+        aria-label="Selected district 12-month trailing trend"
+      >
+        <div class="map-trend-header">
+          <div class="map-trend-title-group">
+            <div class="map-trend-kicker">
+              <span class="map-trend-dist" id="map-trend-dist-name">--</span>
+              <span class="category-badge" id="map-trend-aqi-badge">--</span>
+              <span class="trend-status mono" id="trend-status-pill"></span>
+            </div>
+            <div class="map-trend-sub">
+              <span>12-Month Trailing Trend (India AQI &amp; PM2.5)</span>
+              <span class="trend-window mono" id="trend-window-label">--</span>
+            </div>
+          </div>
+
+          <div class="map-trend-actions">
+            <button
+              type="button"
+              class="btn-ghost btn-xs"
+              id="btn-map-export-trend"
+              title="Download selected district 12-month trend CSV"
+              disabled
+            >
+              &#8681; CSV
+            </button>
+            <button
+              type="button"
+              class="map-close-btn"
+              id="btn-close-map-trend"
+              aria-label="Hide trend chart"
+              title="Close trend overlay"
+            >
+              &times;
+            </button>
+          </div>
+        </div>
+
+        <div class="chart-box map-chart-box">
+          <div class="chart-overlay hidden" id="chart-loading">
+            <div class="spinner" aria-hidden="true"></div>
+            <span>Fetching 12-month archive...</span>
+          </div>
+          <div class="chart-overlay hidden" id="chart-empty">
+            <span id="chart-empty-msg">No archive data available for this window.</span>
+          </div>
+          <canvas id="trend-chart" aria-label="12-month trailing India AQI and PM2.5 trend chart"></canvas>
+        </div>
+      </section>
+
+      <!-- Dynamic CPCB / Metric Legend -->
+      <div class="map-legend" id="map-legend" aria-label="Map color scale legend">
+        <div class="legend-title" id="legend-title">India CPCB AQI</div>
+        <div class="legend-items" id="legend-items"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Sources, Data Provenance, Copyright & Citation Modal -->
+  <div
+    class="modal-backdrop hidden"
+    id="credits-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="credits-modal-title"
+  >
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <span class="modal-eyebrow mono">PROVENANCE • COPYRIGHT • CITATION</span>
+          <h2 id="credits-modal-title">Data Sources &amp; Methodology Credits</h2>
+        </div>
+        <button
+          type="button"
+          class="map-close-btn"
+          id="btn-close-credits"
+          aria-label="Close sources modal"
+        >
+          &times;
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="credit-block">
+          <h3>Cause &amp; Origin of Air Quality Data</h3>
+          <p>
+            District pollutant concentrations (PM2.5, PM10, NO&#8322;, SO&#8322;, O&#8323;, CO) and US AQI
+            are retrieved in <code>Asia/Kolkata</code> (IST) from the
+            <strong>Open-Meteo Air Quality API</strong>, which serves global atmospheric composition
+            forecasts and historical archive data produced by the
+            <strong>Copernicus Atmosphere Monitoring Service (CAMS / ECMWF)</strong> (~40 km global
+            model assimilation sampled at each Tamil Nadu district centroid). Live observations
+            synchronize strictly on wall-clock 15-minute marks (<code>:00</code>, <code>:15</code>,
+            <code>:30</code>, <code>:45</code> IST).
+          </p>
+        </div>
+
+        <div class="credit-block">
+          <h3>India CPCB National AQI Standard</h3>
+          <p>
+            India National AQI (0–500), 6 health categories (Good to Severe), and dominant
+            pollutant are computed client-side using official <strong>Central Pollution Control
+            Board (CPCB, 2014)</strong> segmented linear breakpoints, converting Open-Meteo CO from
+            <code>&mu;g/m&sup3;</code> to <code>mg/m&sup3;</code>.
+          </p>
+        </div>
+
+        <div class="credit-block">
+          <h3>Attribution &amp; Open-Source Credits</h3>
+          <ul class="credit-list">
+            <li>
+              <strong>Atmospheric Data:</strong> Generated using Copernicus Atmosphere Monitoring
+              Service information; distributed via
+              <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener">Open-Meteo Air Quality API</a>
+              (CC BY 4.0).
+            </li>
+            <li>
+              <strong>AQI Index Reference:</strong>
+              <a href="https://cpcb.nic.in/" target="_blank" rel="noopener">Central Pollution Control Board (CPCB)</a>,
+              MoEFCC, Government of India — National Air Quality Index (IND-AQI).
+            </li>
+            <li>
+              <strong>District Polygons:</strong> Tamil Nadu 38-District Administrative Boundaries
+              (<code>data/tn_districts_38.geojson</code>).
+            </li>
+            <li>
+              <strong>Basemap &amp; Rendering:</strong>
+              <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> &bull;
+              <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> &bull;
+              &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL),
+              Leaflet (BSD-2), MapLibre GL JS (BSD-3), Chart.js (MIT).
+            </li>
+          </ul>
+        </div>
+
+        <div class="credit-block">
+          <div class="citation-head">
+            <h3>Recommended Citation</h3>
+            <button type="button" class="btn-ghost btn-xs" id="btn-copy-citation">
+              Copy BibTeX &amp; APA
+            </button>
+          </div>
+          <pre class="citation-box mono" id="citation-text">APA:
+Tamil Nadu 38-District Air Quality Web-GIS Portal (2026). Air quality concentration data from Copernicus Atmosphere Monitoring Service (CAMS) via Open-Meteo Air Quality API (https://open-meteo.com/en/docs/air-quality-api); India National Air Quality Index methodology from Central Pollution Control Board (CPCB, 2014); vector basemap by OpenFreeMap / OpenStreetMap contributors.
+
+BibTeX:
+@software{tn_aqi_webgis_2026,
+  title   = {Tamil Nadu 38-District Air Quality Web-GIS Portal},
+  year    = {2026},
+  note    = {Air quality data via Open-Meteo CAMS Air Quality API (CC BY 4.0); IND-AQI breakpoints per CPCB (2014); OpenFreeMap / OpenStreetMap basemap},
+  url     = {https://open-meteo.com/en/docs/air-quality-api}
+}</pre>
+        </div>
+
+        <p class="copyright-note">
+          &copy; 2026 Tamil Nadu Air Quality Web-GIS Portal (MIT License for portal code). Underlying
+          datasets and standards remain the intellectual property of ECMWF/Copernicus CAMS,
+          Open-Meteo, CPCB India, and OpenStreetMap contributors.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet 1.9.4 JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <!-- MapLibre GL 4.7.1 + Leaflet Integration -->
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"></script>
+
+  <!-- Chart.js 4.4.4 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
+  <!-- Portal Logic -->
+  <script src="app.js"></script>
+</body>
+</html>
