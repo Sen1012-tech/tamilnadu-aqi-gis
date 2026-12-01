@@ -10,7 +10,7 @@
   // Constants & Configuration
   // =========================================================================
 
-  const GEOJSON_PATH = './tn_districts_38.geojson';
+  const GEOJSON_CANDIDATES = ['data/tn_districts_38.geojson', 'tn_districts_38.geojson'];
   const OPEN_METEO_AQ_ENDPOINT = 'https://air-quality-api.open-meteo.com/v1/air-quality';
   const OPENFREEMAP_DARK_STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
   const TIMEZONE = 'Asia/Kolkata';
@@ -1784,6 +1784,22 @@
   // Bootstrap
   // =========================================================================
 
+  async function fetchDistrictGeoJson() {
+    let lastError = 'HTTP error';
+    for (const candidatePath of GEOJSON_CANDIDATES) {
+      try {
+        const resp = await fetch(candidatePath);
+        if (resp.ok) {
+          return await resp.json();
+        }
+        lastError = `${resp.status}`;
+      } catch (err) {
+        lastError = err.message;
+      }
+    }
+    throw new Error(`Could not load ${GEOJSON_CANDIDATES.join(' or ')} (${lastError})`);
+  }
+
   async function init() {
     const todayIst = getTodayIST();
     state.viewingDate = todayIst;
@@ -1796,11 +1812,7 @@
     bindEvents();
 
     try {
-      const resp = await fetch(GEOJSON_PATH);
-      if (!resp.ok) {
-        throw new Error(`Could not load ${GEOJSON_PATH} (${resp.status})`);
-      }
-      const geojson = await resp.json();
+      const geojson = await fetchDistrictGeoJson();
       state.districts = (geojson.features || []).map((feature) => ({
         dist_name: feature.properties.dist_name,
         lat: Number(feature.properties.lat),
