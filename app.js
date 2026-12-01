@@ -10,7 +10,7 @@
   // Constants & Configuration
   // =========================================================================
 
-  const GEOJSON_PATH = 'data/tn_districts_38.geojson';
+  const GEOJSON_PATH = './tn_districts_38.geojson';
   const OPEN_METEO_AQ_ENDPOINT = 'https://air-quality-api.open-meteo.com/v1/air-quality';
   const OPENFREEMAP_DARK_STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
   const TIMEZONE = 'Asia/Kolkata';
